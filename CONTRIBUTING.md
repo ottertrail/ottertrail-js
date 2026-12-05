@@ -25,3 +25,5 @@ Versions follow [semantic versioning](https://semver.org/). The GitHub releases 
 4. Push the tag: `git tag v0.1.0 && git push origin v0.1.0`.
 
 The release workflow checks that the tag matches the version, then tests, builds, and publishes to npm with provenance, and creates the GitHub release with generated notes. A version with a hyphen, such as `0.2.0-beta.1`, is published with the npm tag `next` and marked as a prerelease.
+
+A version that npm has already, such as one published by hand, is not published again: the workflow only creates its GitHub release. So a run that failed after publishing can run again.

@@ -39,6 +39,7 @@ jobs:
             echo "::error::The tag $GITHUB_REF_NAME does not match package.json's version $version."
             exit 1
           fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           case "$version" in
             *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;;
             *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;;
@@ -49,11 +50,18 @@ jobs:
       - run: pnpm exec vp test run
       - run: pnpm exec vp pack
       # No token: npm trusts this workflow through OpenID Connect, and adds provenance.
+      # A version that is on npm already, as the first one, which was published by hand before a
+      # trusted publisher could be added, or after a run whose GitHub release failed, only gets
+      # its release.
       - name: Publish
         env:
+          VERSION: ${{ steps.version.outputs.version }}
           PRERELEASE: ${{ steps.version.outputs.prerelease }}
         run: |
-          if [ "$PRERELEASE" = "true" ]; then
+          name=$(node -p 'require("./package.json").name')
+          if npm view "$name@$VERSION" version > /dev/null 2>&1; then
+            echo "::notice::$name $VERSION is on npm already, so it is not published again."
+          elif [ "$PRERELEASE" = "true" ]; then
             npm publish --provenance --access public --tag next
           else
             npm publish --provenance --access public
