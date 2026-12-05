@@ -1,14 +1,10 @@
 import { parseArgs } from "node:util";
 
+import { HOST_VARIABLE, isRelease, parseOrigin } from "../instance.ts";
 import { SECRET_KEY_VARIABLE } from "../secret-key.ts";
 
-export const HOST_VARIABLE = "OTTERTRAIL_HOST";
 export const DEFAULT_CONCURRENCY = 2;
 export const MAX_CONCURRENCY = 8;
-
-/** The rule of the tracker's `data-release`, which the instance checks too. */
-const RELEASE = /^[^\s\p{Cc}\p{Cs}]{1,200}$/u;
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
 export const USAGE = `Usage: npx ottertrail sourcemaps upload [dir] [options]
 
@@ -61,29 +57,8 @@ export type Parsed =
 const error = (message: string): Parsed => ({ kind: "error", message });
 
 export function releaseProblem(release: string): string | null {
-  if (RELEASE.test(release)) return null;
+  if (isRelease(release)) return null;
   return "--release must be 1 to 200 characters, without spaces or control characters. Use the same value as the tracker's data-release.";
-}
-
-/** The origin of an instance's address, or what is wrong with it. */
-export function parseOrigin(text: string): { origin: string } | { problem: string } {
-  let url: URL;
-  try {
-    url = new URL(text);
-  } catch {
-    return { problem: "is not a URL" };
-  }
-  const local = LOCAL_HOSTS.has(url.hostname);
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) {
-    return { problem: "must start with https:// (http:// only for localhost)" };
-  }
-  if (url.username !== "" || url.password !== "") {
-    return { problem: "must not have a user name or a password" };
-  }
-  if (url.pathname !== "/" || url.search !== "" || url.hash !== "" || /[?#]/.test(text)) {
-    return { problem: "must have no path, query, or fragment" };
-  }
-  return { origin: url.origin };
 }
 
 /** "/", "/static/": the URL path that the build is served from. Null when it cannot be one. */

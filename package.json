@@ -1,7 +1,7 @@
 {
   "name": "ottertrail",
   "version": "0.1.0",
-  "description": "Node.js SDK for Ottertrail: sign user IDs on your server, and upload source maps.",
+  "description": "Node.js SDK for Ottertrail: sign user IDs, send events from your server, and upload source maps.",
   "keywords": [
     "analytics",
     "error-tracking",

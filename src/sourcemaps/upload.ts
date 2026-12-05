@@ -2,8 +2,8 @@ import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { gzip as gzipCallback } from "node:zlib";
 
+import { networkMessage, parseOrigin, parseRetryAfter } from "../instance.ts";
 import type { MapFile } from "./find.ts";
-import { parseOrigin } from "./options.ts";
 
 const gzip = promisify(gzipCallback);
 
@@ -11,7 +11,6 @@ const gzip = promisify(gzipCallback);
 export const MAX_MAP_BYTES = 25 * 1024 * 1024;
 const MAX_RETRIES = 4;
 const MAX_REDIRECTS = 5;
-const MAX_WAIT_MS = 120_000;
 const REQUEST_TIMEOUT_MS = 300_000;
 /** Answers that may pass: rate limits, and a server or a proxy that cannot answer for now. */
 const RETRY_STATUSES = new Set([429, 502, 503, 504]);
@@ -40,20 +39,6 @@ export interface Context {
   sleep: (milliseconds: number) => Promise<void>;
   /** Called when the instance sends the upload to another address. */
   onRedirect: (from: string, to: string) => void;
-}
-
-/** Retry-After in milliseconds, from seconds or an HTTP date. Null when it has none. */
-export function parseRetryAfter(value: string | null, now = Date.now()): number | null {
-  if (value === null) return null;
-  const text = value.trim();
-  let milliseconds: number;
-  if (/^\d+$/.test(text)) milliseconds = Number(text) * 1000;
-  else {
-    const date = Date.parse(text);
-    if (Number.isNaN(date)) return null;
-    milliseconds = date - now;
-  }
-  return Math.min(Math.max(milliseconds, 0), MAX_WAIT_MS);
 }
 
 /** 1, 2, 4, then 8 seconds: the wait before retry `retry` (from 0) when the instance gave none. */
@@ -97,12 +82,6 @@ function refusal(status: number, body: object): string {
 
 /** A redirect that the upload must not follow. Every other upload would get it too. */
 class RedirectError extends Error {}
-
-function networkMessage(error: unknown): string {
-  if (!(error instanceof Error)) return String(error);
-  if (error.name === "TimeoutError") return "the instance did not answer in time";
-  return error.cause instanceof Error ? `${error.message} (${error.cause.message})` : error.message;
-}
 
 /**
  * Sends one request, and follows the 307 and 308 redirects itself: fetch drops the Authorization

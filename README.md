@@ -2,9 +2,10 @@
 
 The Node.js SDK for [Ottertrail](https://ottertrail.dev), web analytics and error tracking.
 
-It has two parts:
+It has three parts:
 
 - `signUserId()` signs the ID of a signed-in user on your server, so that Ottertrail can trust that the ID came from you.
+- `track()` sends events of signed-in users from your server, such as a payment or a cancelled subscription.
 - `npx ottertrail sourcemaps upload` uploads your website's source maps, so error pages show stack traces in your original code.
 
 ## Install
@@ -117,6 +118,97 @@ Anyone who has the secret key can send events with any user ID. Use it only in s
 - there is no secret key, or it is not `sk_` followed by 64 lower-case hex characters.
 
 The error message never contains the secret key.
+
+## Send events from your server
+
+Some events happen only on your server, such as a payment, a renewal, or a cancelled subscription. Others must not be faked by a page. Send them with `track()`:
+
+```js
+import { track } from "ottertrail";
+
+// Reads OTTERTRAIL_HOST and OTTERTRAIL_SECRET_KEY.
+const result = await track({
+  name: "subscription_started",
+  userId: user.id,
+  properties: { plan: "team", seats: 5 },
+});
+// { stored: 1, tooOld: 0, ignored: 0 }
+```
+
+Set these variables in your server's environment:
+
+- `OTTERTRAIL_HOST`: the address where your instance's dashboard opens, such as `https://name.ottertrail.app`.
+- `OTTERTRAIL_SECRET_KEY`: the project's secret key, from the project's settings. Keep it on the server.
+
+The events show in Users, on each user's page, in Retention, and in Custom events. They do not show in Web analytics, Funnels, or Experiments, because they have no visitor or visit.
+
+### `track(events, options?)`
+
+Sends one event, or a list of 1 to 50, in one request. It returns a promise of the instance's counts:
+
+- `stored`: the events that the instance stored. Events that it already had from an earlier try count here too.
+- `tooOld`: the events that happened more than 24 hours ago. They are not stored.
+- `ignored`: the events that the instance's plan does not store, for example above its monthly limit.
+
+Each event has:
+
+| Field        | Required | What it is                                                                                                                                                                                          |
+| ------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`       | Yes      | 1 to 200 characters, without control characters. The tracker's own names are refused: `pageview`, `engagement`, `experiment`, `error`, `outbound_link`, `file_download`, `not_found`, and `vitals`. |
+| `userId`     | Yes      | The user's ID: a string, or a safe integer. It is trimmed, as `signUserId()` trims it, and must then be 1 to 200 characters on one line. It needs no signature.                                     |
+| `properties` | No       | At most 30 properties. Each name is 1 to 100 characters. Each value is a string of at most 500 characters, a number, a boolean, or `null`. At most 8 KB as JSON.                                    |
+| `path`       | No       | The page that the event belongs to, such as `/checkout`. It starts with one `/` and has at most 2,048 characters. The instance drops a query or a fragment.                                         |
+| `occurredAt` | No       | When it happened: a `Date`, or milliseconds since 1970. Default: now. The instance refuses a time more than 5 minutes ahead of its clock.                                                           |
+| `id`         | No       | A UUID. Default: a new random one. The instance stores an event once for each ID, so a retry does not count it twice.                                                                               |
+
+The options are:
+
+| Option        | What it is                                                                                                              |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `host`        | The instance's address. Default: `OTTERTRAIL_HOST`. It must use `https://`. `http://` is allowed only for `localhost`.  |
+| `secretKey`   | The project's secret key. Default: `OTTERTRAIL_SECRET_KEY`.                                                             |
+| `environment` | Such as `staging`. 1 to 64 letters, digits, `.`, `_`, or `-`, starting with a letter or a digit. Default: `production`. |
+| `release`     | Such as `api@2.3.0`. 1 to 200 characters, without spaces or control characters.                                         |
+| `timeout`     | How long to wait for each try, in milliseconds. Default: 10,000.                                                        |
+
+### Retries
+
+When the instance cannot be reached, or answers 429 (too many events) or 503 (busy), `track()` sends the same request again, up to 2 more times. It waits as long as the instance's `Retry-After` header says, up to 30 seconds. Without the header, it waits 1 second, then 2 seconds. The events keep their IDs, so the instance stores each one only once.
+
+If you send an event again yourself, for example from a job queue, give it the same `id` as the first time.
+
+### Errors
+
+`track()` checks every event and option before it sends anything. When one is not valid, the promise rejects with a `TypeError`, and nothing is sent.
+
+When the instance refuses the events, or cannot be reached after 3 tries, the promise rejects with an `OttertrailError`. It has:
+
+- `status`: the HTTP status, such as `401`. It is `undefined` when the instance did not answer.
+- `code`: the instance's error code, such as `unknown_key`.
+- `serverMessage`: the instance's message.
+
+```js
+import { OttertrailError, track } from "ottertrail";
+
+try {
+  await track({ name: "invoice_paid", userId: user.id });
+} catch (error) {
+  if (error instanceof OttertrailError) console.error(error.status, error.code, error.message);
+  else throw error;
+}
+```
+
+The codes are:
+
+| Status | Code          | When                                                                      |
+| ------ | ------------- | ------------------------------------------------------------------------- |
+| 400    | `bad_event`   | An event is not valid, for example its time is more than 5 minutes ahead. |
+| 401    | `unknown_key` | No project has this secret key.                                           |
+| 403    | `refused`     | The instance cannot save events.                                          |
+| 429    | `too_many`    | Too many events, after the retries.                                       |
+| 503    | `unavailable` | The instance is busy, after the retries.                                  |
+
+No error message contains the secret key. `track()` does not follow redirects, so the key goes only to the address that you gave.
 
 ## Source maps
 

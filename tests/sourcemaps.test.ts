@@ -8,10 +8,10 @@ import { gunzipSync } from "node:zlib";
 
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 
+import { parseRetryAfter } from "../src/instance.ts";
 import { findMaps, urlPathFor } from "../src/sourcemaps/find.ts";
 import { normalizeUrlPrefix } from "../src/sourcemaps/options.ts";
 import { main } from "../src/sourcemaps/run.ts";
-import { parseRetryAfter } from "../src/sourcemaps/upload.ts";
 
 const KEY = `sk_${"0123456789abcdef".repeat(4)}`;
 const MAP = JSON.stringify({ version: 3, sources: ["a.ts"], names: [], mappings: "AAAA" });
