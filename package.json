@@ -1,13 +1,14 @@
 {
   "name": "ottertrail",
   "version": "0.1.0",
-  "description": "Node.js SDK for Ottertrail: sign user IDs on your server.",
+  "description": "Node.js SDK for Ottertrail: sign user IDs on your server, and upload source maps.",
   "keywords": [
     "analytics",
     "error-tracking",
     "hmac",
     "identify",
     "ottertrail",
+    "source-maps",
     "web-analytics"
   ],
   "homepage": "https://github.com/ottertrail/ottertrail-js#readme",
@@ -18,6 +19,9 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ottertrail/ottertrail-js.git"
+  },
+  "bin": {
+    "ottertrail": "./dist/cli.js"
   },
   "files": [
     "dist"

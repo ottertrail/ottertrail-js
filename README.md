@@ -2,7 +2,10 @@
 
 The Node.js SDK for [Ottertrail](https://ottertrail.dev), web analytics and error tracking.
 
-Version 0.1 has one function, `signUserId()`. It signs the ID of a signed-in user on your server, so that Ottertrail can trust that the ID came from you.
+It has two parts:
+
+- `signUserId()` signs the ID of a signed-in user on your server, so that Ottertrail can trust that the ID came from you.
+- `npx ottertrail sourcemaps upload` uploads your website's source maps, so error pages show stack traces in your original code.
 
 ## Install
 
@@ -114,6 +117,107 @@ Anyone who has the secret key can send events with any user ID. Use it only in s
 - there is no secret key, or it is not `sk_` followed by 64 lower-case hex characters.
 
 The error message never contains the secret key.
+
+## Source maps
+
+A source map links your minified JavaScript to your original code. Upload your maps so error pages show stack traces with the original file names and line numbers.
+
+### 1. Build hidden source maps
+
+Make your build write source maps, but without the `//# sourceMappingURL` comment in the files. With Vite:
+
+```js
+// vite.config.js
+export default {
+  build: { sourcemap: "hidden" },
+};
+```
+
+The command finds every `*.js.map`, `*.mjs.map`, and `*.cjs.map` file in the build folder, each next to its minified file (`assets/app.js.map` next to `assets/app.js`). A map without its file is skipped with a warning. Symlinks are not followed.
+
+### 2. Upload them in CI, after the build
+
+```sh
+npx ottertrail sourcemaps upload dist
+```
+
+with these environment variables:
+
+- `OTTERTRAIL_SECRET_KEY`: the project's secret key, from the project's settings. Keep it in your CI's secrets. The command reads it only from this variable, never from an option, because command lines end up in shell history and CI logs. It never prints the key.
+- `OTTERTRAIL_HOST`: the address where your instance's dashboard opens, such as `https://name.ottertrail.app`, or your own domain. You can pass `--host` instead.
+
+For example, in GitHub Actions:
+
+```yaml
+- run: npm run build
+- run: npx ottertrail sourcemaps upload dist
+  env:
+    OTTERTRAIL_SECRET_KEY: ${{ secrets.OTTERTRAIL_SECRET_KEY }}
+    OTTERTRAIL_HOST: https://name.ottertrail.app
+```
+
+Upload before you deploy the build: by default, the command deletes each `.map` file after its upload, so that your maps are not published with your site. A map that failed to upload stays. Pass `--keep` to keep them all.
+
+### The release
+
+Ottertrail uses a map only for errors of the same release. The release is the tracker's `data-release`, so both must have the same value.
+
+By default, the command uses the current git commit (`git rev-parse HEAD`). Put the same commit in the tracker's script tag:
+
+```html
+<script
+  defer
+  src="https://name.ottertrail.app/t.js"
+  data-key="pk_..."
+  data-release="9f2c1e7d0b6a4c3e8f1a2b3c4d5e6f708192a3b4"
+></script>
+```
+
+Or choose the release yourself with `--release`, such as `--release 1.4.2`, and use the same value in `data-release`. A release is 1 to 200 characters, with no spaces or control characters. Without git or `--release`, the command stops.
+
+### URL paths
+
+Each map is uploaded for the URL path of its minified file, as the browser reports it in a stack. The path is the file's path in the build folder, after `--url-prefix`. Use `--url-prefix` when the folder is not served from the root of your site. A full URL, such as that of a CDN, counts by its path only.
+
+| File in the build folder | `--url-prefix`                     | URL path                   |
+| ------------------------ | ---------------------------------- | -------------------------- |
+| `assets/app.js`          | (none, so `/`)                     | `/assets/app.js`           |
+| `assets/app.js`          | `/static/`                         | `/static/assets/app.js`    |
+| `app.js`                 | `https://cdn.example.com/my-site/` | `/my-site/app.js`          |
+| `my files/café.js`       | `/`                                | `/my%20files/caf%C3%A9.js` |
+
+Run with `--dry-run` to see the path of each map. It sends and deletes nothing, and needs no key.
+
+### Space
+
+Maps take space in your instance: 250 MB on Hobby, and 2 GB on Pro, for all its projects together. When a new map does not fit, the instance deletes the maps of the oldest releases first, and the command prints each release that it deleted. Use the Source maps tab in the project's settings to view the remaining maps or delete a release's maps.
+
+### Options
+
+```text
+npx ottertrail sourcemaps upload [dir] [options]
+```
+
+| Option                | What it does                                               |
+| --------------------- | ---------------------------------------------------------- |
+| `[dir]`               | The build folder. Default: `dist`.                         |
+| `--release <release>` | The release. Default: the git commit.                      |
+| `--host <url>`        | The instance's address. Default: `OTTERTRAIL_HOST`.        |
+| `--url-prefix <path>` | The URL path that the folder is served from. Default: `/`. |
+| `--concurrency <n>`   | Uploads at the same time, 1 to 8. Default: 2.              |
+| `--dry-run`           | List each map and its URL path. Send and delete nothing.   |
+| `--keep`              | Keep the `.map` files after their upload.                  |
+| `--help`              | Show the help.                                             |
+
+When the instance is busy, the command waits and tries again, up to 4 times for each map. When the key is wrong, the instance is over its disk limit, or a map does not fit in the plan's space, it stops: the other maps would fail the same way.
+
+### Exit codes
+
+| Code | When                                                                       |
+| ---- | -------------------------------------------------------------------------- |
+| 0    | The command succeeded, including `--dry-run` and `--help`.                 |
+| 1    | A map failed to upload or to be deleted, or the folder has no source maps. |
+| 2    | The command line, the key, the address, or the release is wrong.           |
 
 ## Node.js versions
 

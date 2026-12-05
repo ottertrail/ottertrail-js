@@ -1,7 +1,8 @@
 import { createHmac } from "node:crypto";
 
+import { INVALID_SECRET_KEY, secretKeyProblem } from "./secret-key.ts";
+
 const MAX_USER_ID = 200;
-const SECRET_KEY = /^sk_[0-9a-f]{64}$/;
 
 /**
  * Signs the ID of a signed-in user, so that Ottertrail can trust it.
@@ -52,14 +53,11 @@ function cleanUserId(userId: unknown): string {
 
 // The messages never include the value: it is a secret.
 function checkSecretKey(secretKey: unknown): asserts secretKey is string {
-  if (secretKey === undefined || secretKey === "") {
+  const problem = secretKeyProblem(secretKey);
+  if (problem === "missing") {
     throw new TypeError(
       "Ottertrail: no secret key. Pass it to signUserId(), or set OTTERTRAIL_SECRET_KEY.",
     );
   }
-  if (typeof secretKey !== "string" || !SECRET_KEY.test(secretKey)) {
-    throw new TypeError(
-      "Ottertrail: the secret key is not valid. Use the project's secret key: sk_ followed by 64 lower-case hex characters.",
-    );
-  }
+  if (problem === "invalid") throw new TypeError(`Ottertrail: ${INVALID_SECRET_KEY}`);
 }

@@ -26,7 +26,7 @@ export default defineConfig({
     },
   },
   pack: {
-    entry: ["src/index.ts"],
+    entry: ["src/index.ts", "src/cli.ts"],
     format: "esm",
     platform: "node",
     target: "node22",
