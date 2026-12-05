@@ -1,0 +1,86 @@
+# ottertrail
+
+The Node.js SDK for [Ottertrail](https://ottertrail.dev), web analytics and error tracking.
+
+Version 0.1 has one function, `signUserId()`. It signs the ID of a signed-in user on your server, so that Ottertrail can trust that the ID came from you.
+
+## Install
+
+```sh
+npm install ottertrail
+```
+
+It has no dependencies. It is ESM only and includes TypeScript types.
+
+## `signUserId(userId, secretKey?)`
+
+Returns the signature of `userId` as 64 lower-case hex characters: the HMAC-SHA256 of the trimmed ID, keyed with the project's secret key.
+
+- `userId`: a string, or a number that is a safe integer. It is trimmed first, as the tracker trims it.
+- `secretKey`: the project's secret key, `sk_` followed by 64 lower-case hex characters, from the project's settings. If you leave it out, the function reads `OTTERTRAIL_SECRET_KEY`.
+
+Put the signature in the page beside the ID: in `data-user-signature` on the tracker's script tag, or as the second argument of `ottertrail.identify(id, signature)`.
+
+After your site sends signatures, turn on "Only accept signed user IDs" in the project's settings. Events with a missing or wrong signature are still stored, without the user ID.
+
+### Example with Express
+
+```js
+import express from "express";
+import { signUserId } from "ottertrail";
+
+const app = express();
+
+const escapeHtml = (text) =>
+  text.replace(
+    /[&<>"']/g,
+    (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char],
+  );
+
+app.get("/", (req, res) => {
+  // Your own sign-in sets req.user.
+  const user = req.user;
+  const identity = user
+    ? ` data-user-id="${escapeHtml(String(user.id))}" data-user-signature="${signUserId(user.id)}"`
+    : "";
+
+  res.send(`<!doctype html>
+<html>
+  <head>
+    <script defer src="https://your-instance.ottertrail.app/t.js" data-key="pk_..."${identity}></script>
+  </head>
+  <body>Hello</body>
+</html>`);
+});
+
+app.listen(3000);
+```
+
+Run it with the key in the environment:
+
+```sh
+OTTERTRAIL_SECRET_KEY=sk_... node server.js
+```
+
+### Keep the secret key on the server
+
+Anyone who has the secret key can send events with any user ID. Use it only in server code. Never put it in code that runs in a browser, in a page, or in a public repository. The public key (`pk_...`) is the one that goes in the page.
+
+### Errors
+
+`signUserId()` throws a `TypeError` when:
+
+- the user ID is not a string or a safe integer,
+- the trimmed ID is empty or longer than 200 characters,
+- the ID has a control character (such as a line break) or an unpaired surrogate,
+- there is no secret key, or it is not `sk_` and 64 lower-case hex characters.
+
+The error message never contains the secret key.
+
+## Node.js versions
+
+Node.js 22 and later. Each version is tested on Node.js 22, 24, and 26.
+
+## License
+
+[MIT](LICENSE)

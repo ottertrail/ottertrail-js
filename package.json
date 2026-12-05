@@ -1,0 +1,47 @@
+{
+  "name": "ottertrail",
+  "version": "0.1.0",
+  "description": "Node.js SDK for Ottertrail: sign user IDs on your server.",
+  "keywords": [
+    "analytics",
+    "error-tracking",
+    "hmac",
+    "identify",
+    "ottertrail",
+    "web-analytics"
+  ],
+  "homepage": "https://github.com/ottertrail/ottertrail-js#readme",
+  "bugs": {
+    "url": "https://github.com/ottertrail/ottertrail-js/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ottertrail/ottertrail-js.git"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "7.0.2",
+    "vite-plus": "1.6.0"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@12.21.0"
+}
