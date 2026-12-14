@@ -421,6 +421,7 @@ The client does not follow redirects, so the key goes only to the address that y
 - An answer has the type `JsonObject`. A type for each answer is a later step.
 - An API key never deletes data. The client has methods for GET, POST, PUT, and PATCH only.
 - All of a person's keys share 100 requests an hour on Hobby, and 300 on other plans.
+- A Read and write key makes at most 30 changes an hour. All API keys of the instance together make at most 100 changes an hour. A change is a POST, PUT, or PATCH request. Above the limit, the instance answers 429 `too_many_requests`.
 - The client checks the key, the address, and the path parameters. The instance checks the query and the body, and answers 400 when a value is wrong.
 
 ## Node.js versions
