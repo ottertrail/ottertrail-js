@@ -1,12 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { OttertrailError } from "./errors.ts";
 import {
-  HOST_VARIABLE,
+  backoff,
   isRelease,
+  MAX_ATTEMPTS,
+  MAX_WAIT_MS,
   networkMessage,
-  parseOrigin,
   parseRetryAfter,
+  readHost,
+  readJson,
+  readTimeout,
+  refusal,
 } from "./instance.ts";
 import { INVALID_SECRET_KEY, SECRET_KEY_VARIABLE, secretKeyProblem } from "./secret-key.ts";
 import { cleanUserId } from "./user-id.ts";
@@ -20,11 +26,6 @@ const MAX_PROPERTY_TEXT = 500;
 const MAX_PROPERTIES_BYTES = 8_192;
 /** The latest time that a JavaScript Date can hold, which the instance takes too. */
 const MAX_TIME = 8_640_000_000_000_000;
-const DEFAULT_TIMEOUT_MS = 10_000;
-/** Node.js runs a longer timer at once. */
-const MAX_TIMEOUT_MS = 2_147_483_647;
-const MAX_ATTEMPTS = 3;
-const MAX_WAIT_MS = 30_000;
 // The tracker's, which mean a page and a visit, and those that a later version may give a meaning.
 const RESERVED = new Set([
   "pageview",
@@ -83,26 +84,7 @@ export interface TrackResult {
   ignored: number;
 }
 
-/** The instance did not take the events, or did not answer. */
-export class OttertrailError extends Error {
-  override readonly name = "OttertrailError";
-  /** The HTTP status of the instance's answer. Undefined when it did not answer. */
-  readonly status: number | undefined;
-  /** The instance's error code, such as `unknown_key`. */
-  readonly code: string | undefined;
-  /** The instance's own message. */
-  readonly serverMessage: string | undefined;
-
-  constructor(
-    message: string,
-    answer: { status?: number; code?: string; serverMessage?: string; cause?: unknown } = {},
-  ) {
-    super(message, answer.cause === undefined ? undefined : { cause: answer.cause });
-    this.status = answer.status;
-    this.code = answer.code;
-    this.serverMessage = answer.serverMessage;
-  }
-}
+export { OttertrailError };
 
 interface SentEvent {
   id: string;
@@ -172,12 +154,9 @@ export async function trackWith(
       await sleep(Math.min(asked ?? backoff(attempt), MAX_WAIT_MS));
       continue;
     }
-    throw refusal(status, text);
+    throw refusal(status, text, "track()");
   }
 }
-
-/** 1 second, then 2: the wait after attempt `attempt` (from 1) when the instance gave none. */
-const backoff = (attempt: number) => 1000 * 2 ** (attempt - 1);
 
 function readEvents(events: unknown): SentEvent[] {
   if (!Array.isArray(events)) return [readEvent(events)];
@@ -334,29 +313,12 @@ function readOptions(options: unknown): Options {
   }
   const given = (name: keyof TrackOptions): unknown => Reflect.get(options, name);
   return {
-    origin: readHost(given("host")),
+    origin: readHost(given("host"), "track()"),
     secretKey: readSecretKey(given("secretKey") ?? process.env[SECRET_KEY_VARIABLE]),
     timeout: readTimeout(given("timeout")),
     environment: readEnvironment(given("environment")),
     release: readRelease(given("release")),
   };
-}
-
-function readHost(host: unknown): string {
-  const text = host ?? process.env[HOST_VARIABLE];
-  const where = host === undefined ? HOST_VARIABLE : "host";
-  const example =
-    "Use the address where the instance's dashboard opens, such as https://name.ottertrail.app.";
-  if (text === undefined || text === "") {
-    throw new TypeError(
-      `Ottertrail: no instance address. Pass host to track(), or set ${HOST_VARIABLE}. ${example}`,
-    );
-  }
-  if (typeof text !== "string") throw new TypeError(`Ottertrail: ${where} must be a string.`);
-  const parsed = parseOrigin(text);
-  if ("problem" in parsed)
-    throw new TypeError(`Ottertrail: ${where} ${parsed.problem}. ${example}`);
-  return parsed.origin;
 }
 
 // The messages never include the key: it is a secret.
@@ -371,21 +333,6 @@ function readSecretKey(secretKey: unknown): string {
     throw new TypeError(`Ottertrail: ${INVALID_SECRET_KEY}`);
   }
   return secretKey;
-}
-
-function readTimeout(timeout: unknown): number {
-  if (timeout === undefined) return DEFAULT_TIMEOUT_MS;
-  if (
-    typeof timeout !== "number" ||
-    !Number.isInteger(timeout) ||
-    timeout < 1 ||
-    timeout > MAX_TIMEOUT_MS
-  ) {
-    throw new TypeError(
-      `Ottertrail: timeout must be a whole number of milliseconds, from 1 to ${MAX_TIMEOUT_MS.toLocaleString("en-US")}.`,
-    );
-  }
-  return timeout;
 }
 
 function readEnvironment(environment: unknown): string | undefined {
@@ -408,22 +355,6 @@ function readRelease(release: unknown): string | undefined {
   return release;
 }
 
-function readJson(text: string): object {
-  try {
-    const body: unknown = JSON.parse(text);
-    if (typeof body === "object" && body !== null) return body;
-  } catch {
-    // A proxy can answer with a page that is not JSON.
-  }
-  return {};
-}
-
-/** A field of the answer, when it is text that is not empty. */
-function textIn(body: object, name: string): string | undefined {
-  const value: unknown = Reflect.get(body, name);
-  return typeof value === "string" && value !== "" ? value : undefined;
-}
-
 const isCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
@@ -439,19 +370,4 @@ function readResult(text: string): TrackResult {
     );
   }
   return { stored, tooOld, ignored };
-}
-
-function refusal(status: number, text: string): OttertrailError {
-  const body = readJson(text);
-  const code = textIn(body, "error");
-  const serverMessage = textIn(body, "message");
-  let message = serverMessage ?? `the instance answered ${status}.`;
-  if (status >= 300 && status < 400) {
-    message = `the instance answered ${status}, a redirect, which track() does not follow. Use the address where the instance's dashboard opens.`;
-  }
-  return new OttertrailError(`Ottertrail: ${message} (${status}${code ? ` ${code}` : ""})`, {
-    status,
-    code,
-    serverMessage,
-  });
 }
