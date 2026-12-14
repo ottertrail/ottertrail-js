@@ -5,6 +5,11 @@ import { cleanUserId } from "./user-id.ts";
 
 export { OttertrailError, track } from "./track.ts";
 export type { TrackEvent, TrackOptions, TrackResult } from "./track.ts";
+export { OttertrailNetworkError } from "./errors.ts";
+export { Ottertrail } from "./api/client.ts";
+export type { OttertrailOptions } from "./api/client.ts";
+export type { JsonObject, JsonValue } from "./api/json.ts";
+export type * from "./api/params.ts";
 
 /**
  * Signs the ID of a signed-in user, so that Ottertrail can trust it.

@@ -1,7 +1,7 @@
 {
   "name": "ottertrail",
   "version": "0.2.0",
-  "description": "Node.js SDK for Ottertrail: sign user IDs, send events from your server, and upload source maps.",
+  "description": "Node.js SDK for Ottertrail: sign user IDs, send events from your server, upload source maps, and use the API.",
   "keywords": [
     "analytics",
     "error-tracking",
@@ -38,6 +38,10 @@
   "publishConfig": {
     "access": "public",
     "provenance": true
+  },
+  "scripts": {
+    "api:update": "node scripts/update-openapi.ts && pnpm run api:generate",
+    "api:generate": "node scripts/generate-api.ts && vp fmt src/api/params.ts src/api/methods.ts"
   },
   "devDependencies": {
     "@types/node": "22.20.7",

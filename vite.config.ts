@@ -2,7 +2,8 @@ import { defineConfig } from "vite-plus";
 
 export default defineConfig({
   fmt: {
-    ignorePatterns: ["dist/**", "pnpm-lock.yaml"],
+    // tests/openapi.json is a copy of the instance's file, kept as it is.
+    ignorePatterns: ["dist/**", "pnpm-lock.yaml", "tests/openapi.json"],
     sortImports: true,
   },
   lint: {

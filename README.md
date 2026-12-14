@@ -2,11 +2,12 @@
 
 The Node.js SDK for [Ottertrail](https://ottertrail.dev), web analytics and error tracking.
 
-It has three parts:
+It has four parts:
 
 - `signUserId()` signs the ID of a signed-in user on your server, so that Ottertrail can trust that the ID came from you.
 - `track()` sends events of signed-in users from your server, such as a payment or a cancelled subscription.
 - `npx ottertrail sourcemaps upload` uploads your website's source maps, so error pages show stack traces in your original code.
+- `Ottertrail` is a client of your instance's API. It reads reports, and creates and changes data, with your API key.
 
 ## Install
 
@@ -310,6 +311,117 @@ When the instance is busy, the command waits and tries again, up to 4 times for 
 | 0    | The command succeeded, including `--dry-run` and `--help`.                 |
 | 1    | A map failed to upload or to be deleted, or the folder has no source maps. |
 | 2    | The command line, the key, the address, or the release is wrong.           |
+
+## The API
+
+The `Ottertrail` class is a client of your instance's API at `/api/v1`. It reads reports and lists. With a key that has **Read and write**, it also creates and changes projects, goals, monitors, and other data. It has one method for each operation of the [API reference](https://ottertrail.dev/docs/api).
+
+### Create a key
+
+1. In the dashboard, open the account's menu at the bottom of the rail, then **API keys**.
+2. Press **Create key**. Choose **Read only**, or **Read and write** to create and change data.
+3. Copy the key. Ottertrail shows it only once.
+4. Set these variables in your server's environment:
+   - `OTTERTRAIL_API_KEY`: the key, `otk_` followed by 64 lower-case hex characters.
+   - `OTTERTRAIL_HOST`: the address where your instance's dashboard opens, such as `https://name.ottertrail.app`. If your instance uses a domain of your own, use that domain.
+
+The key reads the data of every project that you can open. Keep it on the server, and out of source control.
+
+### Example
+
+List the projects, then read Web analytics of one project for the last 30 days:
+
+```js
+import { Ottertrail } from "ottertrail";
+
+// Reads OTTERTRAIL_HOST and OTTERTRAIL_API_KEY.
+const ottertrail = new Ottertrail();
+
+const { projects } = await ottertrail.listProjects();
+for (const project of projects) console.log(project.id, project.name);
+
+const report = await ottertrail.webAnalytics(projects[0].id, {
+  period: "30d",
+  country: ["MY", "SG"],
+});
+```
+
+### `new Ottertrail(options?)`
+
+| Option    | What it is                                                                                                             |
+| --------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `host`    | The instance's address. Default: `OTTERTRAIL_HOST`. It must use `https://`. `http://` is allowed only for `localhost`. |
+| `apiKey`  | Your API key. Default: `OTTERTRAIL_API_KEY`.                                                                           |
+| `timeout` | How long to wait for each try, in milliseconds. Default: 10,000.                                                       |
+
+The constructor checks the address, the key's form, and the timeout. When one is not valid, it throws a `TypeError`. The client sends the key only in the `Authorization` header. The key is not in an error message, and `console.log` of the client does not show it.
+
+### Methods
+
+Each method has the name of its operation in camelCase. For example, `list_projects` is `listProjects()`, and `web_analytics` is `webAnalytics()`. Each method's doc comment has the operation's summary and a link to its page.
+
+The path parameters come first, in the path's order. The query or the body comes last, as one object:
+
+```js
+await ottertrail.error(projectId, fingerprint, { period: "7d" });
+await ottertrail.renameProject(projectId, { name: "Shop" });
+```
+
+A filter takes one value or a list. The client sends a list as a repeated parameter, as `country=MY&country=SG`. It leaves out a parameter whose value is `undefined`.
+
+Each method returns a promise of the answer's JSON object. A later version of the API can add fields to an answer. The client returns them too, and does not fail on them. In TypeScript, an answer has the type `JsonObject`. Check a field's type before you use it.
+
+### Retries
+
+The client sends a request up to 3 times. It sends a GET, PUT, or PATCH request again after a network failure, a timeout, or the statuses 429, 502, 503, and 504. It sends a POST request again only after 429, because the instance refused it before any change.
+
+The client waits as long as the `Retry-After` header says, up to 30 seconds. Without the header, it waits 1 second, then 2 seconds.
+
+### Errors
+
+When the instance refuses a request, the promise rejects with an `OttertrailError`. It has:
+
+- `status`: the HTTP status, such as `403`.
+- `code`: the answer's `error`, such as `read_only`.
+- `serverMessage`: the answer's `message`, which says what to correct.
+
+When the client cannot reach the instance after 3 tries, the promise rejects with an `OttertrailNetworkError`. A timeout of the last try gives this error too. It is also an `OttertrailError`, with `status` and `code` undefined. Its `timedOut` is `true` when the last try timed out.
+
+```js
+import { Ottertrail, OttertrailError, OttertrailNetworkError } from "ottertrail";
+
+try {
+  await ottertrail.listProjects();
+} catch (error) {
+  if (error instanceof OttertrailNetworkError) console.error("Unreachable", error.timedOut);
+  else if (error instanceof OttertrailError) console.error(error.status, error.code, error.message);
+  else throw error;
+}
+```
+
+Some of the codes are:
+
+| Status | Code                | When                                                                    |
+| ------ | ------------------- | ----------------------------------------------------------------------- |
+| 400    | `bad_request`       | A parameter has a wrong value, or the route does not take it.           |
+| 401    | `invalid_key`       | The key is unknown, ended, or revoked, or its person left the instance. |
+| 403    | `read_only`         | The key has **Read only**, and the route needs **Read and write**.      |
+| 403    | `not_for_keys`      | The body has a field that the route does not take from API keys.        |
+| 403    | `locked`            | The dashboard is locked.                                                |
+| 404    | `no_such_project`   | The project does not exist, or the key cannot read it.                  |
+| 429    | `too_many_requests` | Too many requests, after the retries.                                   |
+| 503    | `unavailable`       | The database does not answer, after the retries.                        |
+
+[API keys](https://ottertrail.dev/docs/instance/api-keys) lists every code.
+
+The client does not follow redirects, so the key goes only to the address that you gave. An instance on a domain of your own answers its `ottertrail.app` address with a redirect. The error then names the domain: use it as the host.
+
+### Limits
+
+- An answer has the type `JsonObject`. A type for each answer is a later step.
+- An API key never deletes data. The client has methods for GET, POST, PUT, and PATCH only.
+- All of a person's keys share 100 requests an hour on Hobby, and 300 on other plans.
+- The client checks the key, the address, and the path parameters. The instance checks the query and the body, and answers 400 when a value is wrong.
 
 ## Node.js versions
 
