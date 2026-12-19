@@ -44,7 +44,7 @@
     "api:generate": "node scripts/generate-api.ts && vp fmt src/api/params.ts src/api/methods.ts"
   },
   "devDependencies": {
-    "@types/node": "22.20.7",
+    "@types/node": "22.20.8",
     "typescript": "7.0.2",
     "vite-plus": "1.6.0"
   },
